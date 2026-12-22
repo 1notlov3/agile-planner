@@ -14,14 +14,14 @@ class Planner:
 
     # --- бэклог ---
     def add_task(self, title, points=1, priority="medium"):
-        if not title.strip():
+        if not isinstance(title, str) or not title.strip():
             raise ValueError("название задачи не может быть пустым")
         if priority not in PRIORITIES:
             raise ValueError(f"неизвестный приоритет: {priority}")
-        if points <= 0:
+        if type(points) is not int or points <= 0:
             raise ValueError("оценка должна быть положительной")
         new_id = max((t.id for t in self.tasks), default=0) + 1
-        task = Task(new_id, title, points, priority)
+        task = Task(new_id, title.strip(), points, priority)
         self.tasks.append(task)
         return task
 
@@ -47,7 +47,14 @@ class Planner:
     def start_sprint(self, goal, days=14, start=None):
         if self.active_sprint():
             raise RuntimeError("предыдущий спринт ещё не закрыт")
+        if not isinstance(goal, str) or not goal.strip():
+            raise ValueError("укажите цель спринта")
+        if type(days) is not int or days < 1:
+            raise ValueError("длительность должна быть целым числом дней от 1")
         start = start or date.today()
+        if days > (date.max - start).days:
+            raise ValueError("дата завершения выходит за границы календаря")
+        goal = goal.strip()
         sprint = Sprint(len(self.sprints) + 1, goal, start.isoformat(),
                         (start + timedelta(days=days)).isoformat())
         self.sprints.append(sprint)
@@ -88,12 +95,17 @@ class Planner:
 
     # --- доска ---
     def move(self, task_id, status):
-        if status not in STATUSES:
+        if status not in STATUSES[1:]:
             raise ValueError(f"неизвестный статус: {status}")
         task = self.get_task(task_id)
         if task.sprint_id in self.closed_sprint_ids():
             raise ValueError(f"задача {task_id} относится к закрытому "
                              f"спринту {task.sprint_id}, статус не меняется")
+        sprint = self.active_sprint()
+        if sprint is None or task.sprint_id != sprint.id:
+            raise ValueError("сначала включите задачу в активный спринт")
+        if task.status == status:
+            return task
         task.status = status
         task.done_date = date.today().isoformat() if status == "done" else None
         return task
@@ -110,10 +122,9 @@ class Planner:
 
     def velocity(self):
         """Средняя скорость: сумма оценок выполненных задач на спринт."""
-        closed = [s for s in self.sprints if s.closed]
+        closed = self.closed_sprint_ids()
         if not closed:
             return 0
         done = sum(t.points for t in self.tasks
-                   if t.status == "done" and t.sprint_id in
-                   self.closed_sprint_ids())
+                   if t.status == "done" and t.sprint_id in closed)
         return round(done / len(closed), 1)
