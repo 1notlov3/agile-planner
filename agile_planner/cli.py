@@ -32,25 +32,25 @@ def build_parser():
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
-    tasks, sprints = storage.load()
-    planner = Planner(tasks, sprints)
     try:
+        tasks, sprints = storage.load()
+        planner = Planner(tasks, sprints)
         if args.cmd == "add":
             t = planner.add_task(args.title, args.points, args.priority)
-            print(f"Добавлена задача #{t.id}: {t.title}")
+            message = f"Добавлена задача #{t.id}: {t.title}"
         elif args.cmd == "backlog":
             for t in planner.backlog():
                 print(f"#{t.id:<3} [{t.priority:<6}] {t.points:>2} SP"
                       f"  {t.title}")
         elif args.cmd == "sprint":
             s = planner.start_sprint(args.goal, args.days)
-            print(f"Спринт {s.id}: {s.goal} ({s.start} - {s.end})")
+            message = f"Спринт {s.id}: {s.goal} ({s.start} - {s.end})"
         elif args.cmd == "plan":
             t = planner.plan(args.task_id)
-            print(f"Задача #{t.id} взята в спринт")
+            message = f"Задача #{t.id} взята в спринт"
         elif args.cmd == "move":
             t = planner.move(args.task_id, args.status)
-            print(f"#{t.id} -> {STATUS_NAMES[t.status]}")
+            message = f"#{t.id} -> {STATUS_NAMES[t.status]}"
         elif args.cmd == "board":
             for status, items in planner.board().items():
                 print(f"== {STATUS_NAMES[status]} ({len(items)})")
@@ -58,9 +58,11 @@ def main(argv=None):
                     print(f"   #{t.id} {t.title}")
         elif args.cmd == "close":
             s = planner.close_sprint()
-            print(f"Спринт {s.id} закрыт, скорость {planner.velocity()} SP")
-    except (KeyError, ValueError, RuntimeError) as err:
+            message = f"Спринт {s.id} закрыт, скорость {planner.velocity():g} SP"
+        if args.cmd not in {"backlog", "board"}:
+            storage.save(planner.tasks, planner.sprints)
+            print(message)
+    except (KeyError, ValueError, RuntimeError, OSError) as err:
         print("Ошибка:", err)
         return 1
-    storage.save(planner.tasks, planner.sprints)
     return 0
